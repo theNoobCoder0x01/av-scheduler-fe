@@ -31,7 +31,7 @@ import {
   AlertTriangle,
   Info,
   CheckCircle,
-  Window,
+  AppWindow,
   Clock,
   Eye,
   Square,
@@ -234,7 +234,7 @@ export default function SettingsForm() {
           {settings?.playerMode === "built-in" && (
             <div className="space-y-4">
               <div className="flex items-center gap-2">
-                <Window className="h-4 w-4" />
+                <AppWindow className="h-4 w-4" />
                 <Label className="text-base font-medium">Window Behavior</Label>
               </div>
               

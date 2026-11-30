@@ -1,13 +1,19 @@
 import WebSocket, { WebSocketServer } from "ws";
+import type { Server } from "http";
 import { isAllowedOrigin, isLocalHost } from "./local-access";
 
 export let webSocketServer: WebSocketServer | null = null;
 
-export const setupWebSocket = (server: any) => {
+// ws accepts synchronous and asynchronous verifier signatures. Give the sync
+// callback its own type so TypeScript can infer the request and origin fields.
+const verifyLocalClient: WebSocket.VerifyClientCallbackSync = ({ req, origin }) =>
+  isLocalHost(req.headers.host) && isAllowedOrigin(origin || undefined);
+
+export const setupWebSocket = (server: Server) => {
   webSocketServer = new WebSocketServer({
     server,
     maxPayload: 1024 * 1024,
-    verifyClient: ({ req, origin }) => isLocalHost(req.headers.host) && isAllowedOrigin(origin || undefined),
+    verifyClient: verifyLocalClient,
   });
 
   webSocketServer.on("connection", (ws) => {
