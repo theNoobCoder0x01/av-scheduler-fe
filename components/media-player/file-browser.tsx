@@ -1,5 +1,7 @@
 "use client";
 
+import { PLAYLIST_EXTENSIONS } from "@/lib/playlists/formats";
+
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -131,7 +133,7 @@ export default function FileBrowser({
   ];
 
   // Playlist extensions
-  const playlistExtensions = ["m3u", "m3u8", "pls"];
+  const playlistExtensions = PLAYLIST_EXTENSIONS;
 
   // Load initial data
   useEffect(() => {

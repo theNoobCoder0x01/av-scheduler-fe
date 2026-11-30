@@ -8,6 +8,7 @@ interface ScheduleEntry {
   actionId: string;
   timeout?: NodeJS.Timeout;
   interval?: NodeJS.Timeout;
+  retryTimeout?: NodeJS.Timeout;
   type: 'daily' | 'one-time';
   scheduledTime: Date;
   isActive: boolean;
@@ -25,6 +26,8 @@ class ActionScheduler {
   private scheduleRegistry = new Map<string, ScheduleEntry>();
   private _activeSchedules: ScheduledAction[] = [];
   private isInitialized = false;
+  private initialization: Promise<void> = Promise.resolve();
+  private stopped = false;
   private cleanupTimer?: NodeJS.Timeout;
   private persistentState: PersistentState = {
     lastInitialization: 0,
@@ -57,7 +60,15 @@ class ActionScheduler {
     this._activeSchedules = value;
   }
 
-  public async initializeSchedules(): Promise<void> {
+  public initializeSchedules(): Promise<void> {
+    const next = this.initialization.then(() => {
+      if (!this.stopped) return this.rebuildSchedules();
+    });
+    this.initialization = next.catch(() => undefined);
+    return next;
+  }
+
+  private async rebuildSchedules(): Promise<void> {
     console.log("🔄 Initializing action scheduler...");
     
     // Clear existing schedules first
@@ -66,6 +77,7 @@ class ActionScheduler {
     // Load fresh data from database
     try {
       const dbActions = await SchedulerService.getAllScheduledActions();
+      if (this.stopped) return;
       this._activeSchedules = dbActions.filter(action => action.isActive !== false);
       
       console.log(`📋 Loaded ${this._activeSchedules.length} active actions from database`);
@@ -75,6 +87,7 @@ class ActionScheduler {
       
       // Schedule each action
       for (const action of this._activeSchedules) {
+        if (this.stopped) return;
         await this.scheduleAction(action);
       }
       
@@ -101,6 +114,7 @@ class ActionScheduler {
       return;
     }
 
+    if (this.stopped) return;
     // Remove existing schedule for this action if it exists
     await this.removeScheduleForAction(action.id);
 
@@ -169,6 +183,7 @@ class ActionScheduler {
       // Mark as inactive first to prevent execution
       entry.isActive = false;
       
+      if (entry.retryTimeout) clearTimeout(entry.retryTimeout);
       // Clear timers
       if (entry.timeout) {
         clearTimeout(entry.timeout);
@@ -194,6 +209,7 @@ class ActionScheduler {
     
     // Clear all timers
     for (const entry of this.scheduleRegistry.values()) {
+      if (entry.retryTimeout) clearTimeout(entry.retryTimeout);
       if (entry.timeout) {
         clearTimeout(entry.timeout);
       }
@@ -212,6 +228,7 @@ class ActionScheduler {
 
   public shutdown(): void {
     console.log("🔌 Shutting down scheduler...");
+    this.stopped = true;
     this.clearAllSchedules();
     if (this.cleanupTimer) {
       clearInterval(this.cleanupTimer);
@@ -220,13 +237,13 @@ class ActionScheduler {
   }
 
   private async scheduleOneTimeAction(action: ScheduledAction): Promise<void> {
-    if (!action.date || !action.id) return;
+    if (!action.date || !action.id || action.lastRun) return;
 
     const targetDate = this.getScheduledDateTime(action);
     const now = new Date();
     const delay = targetDate.getTime() - now.getTime();
 
-    if (delay < 0) {
+    if (!Number.isFinite(delay) || delay < 0) {
       console.warn(`⚠️  One-time action ${action.id} is scheduled in the past, skipping`);
       return;
     }
@@ -242,17 +259,27 @@ class ActionScheduler {
       timezone: action.timezone
     };
 
-    const timeout = setTimeout(async () => {
-      await this.executeActionSafely(action, registryId);
-      // Auto-cleanup after execution
-      this.scheduleRegistry.delete(registryId);
-    }, delay);
-
-    scheduleEntry.timeout = timeout;
     this.scheduleRegistry.set(registryId, scheduleEntry);
+    this.armTimeout(scheduleEntry, targetDate, async () => {
+      await this.executeActionSafely({ ...action, retryCount: 0 }, registryId);
+      if (!scheduleEntry.retryTimeout) this.scheduleRegistry.delete(registryId);
+    });
 
     console.log(`⏰ Scheduled one-time action "${action.actionType}" for ${targetDate.toISOString()}`);
     console.log(`⏰ Delay: ${Math.round(delay / 1000)} seconds`);
+  }
+
+  private armTimeout(entry: ScheduleEntry, target: Date, callback: () => Promise<void>): void {
+    const arm = () => {
+      if (!entry.isActive || this.stopped) return;
+      const remaining = target.getTime() - Date.now();
+      if (remaining > 0) {
+        entry.timeout = setTimeout(arm, Math.min(remaining, 2147483647));
+      } else {
+        callback().catch(error => console.error("Scheduled timer failed:", error));
+      }
+    };
+    arm();
   }
 
   private async scheduleDailyAction(action: ScheduledAction): Promise<void> {
@@ -454,11 +481,12 @@ class ActionScheduler {
     }
 
     // Execute the action with retry logic
-    await this.executeActionWithRetry(action);
+    if (!entry.isActive || this.stopped || this.scheduleRegistry.get(registryId) !== entry) return;
+    await this.executeActionWithRetry(action, registryId);
   }
 
-  private async executeActionWithRetry(action: ScheduledAction): Promise<void> {
-    const maxRetries = action.maxRetries || 3;
+  private async executeActionWithRetry(action: ScheduledAction, registryId: string): Promise<void> {
+    const maxRetries = action.maxRetries ?? 3;
     const currentRetryCount = action.retryCount || 0;
     
     try {
@@ -485,9 +513,14 @@ class ActionScheduler {
         const retryDelay = Math.pow(2, currentRetryCount) * 1000;
         console.log(`🔄 Retrying in ${retryDelay}ms...`);
         
-        setTimeout(async () => {
+        const entry = this.scheduleRegistry.get(registryId);
+        if (!entry?.isActive || this.stopped) return;
+        entry.retryTimeout = setTimeout(() => {
+          entry.retryTimeout = undefined;
           const updatedAction = { ...action, retryCount: newRetryCount };
-          await this.executeActionWithRetry(updatedAction);
+          this.executeActionSafely(updatedAction, registryId).then(() => {
+            if (entry.type === "one-time" && !entry.retryTimeout) this.scheduleRegistry.delete(registryId);
+          }).catch(error => console.error("Scheduled retry failed:", error));
         }, retryDelay);
       } else {
         console.error(`❌ Max retries exceeded for action ${action.id}`);
@@ -522,6 +555,7 @@ class ActionScheduler {
     }
 
     const result = await controlVlc(action.actionType, action.eventName);
+    if (!result.success) throw new Error(result.message);
     console.log("✅ Action executed successfully:", action.actionType);
     
     const now = Math.floor(Date.now() / 1000);

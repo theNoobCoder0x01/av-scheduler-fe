@@ -7,8 +7,8 @@ export class SchedulerService {
     let dbResponse = await query(`
       SELECT
         sa.id,
-        COALESCE(e.id, sa.event_id) as event_id,
-        COALESCE(e.summary, sa.event_name) as event_name,
+        sa.event_id,
+        sa.event_name,
         sa.action_type,
         sa.time,
         sa.date,
@@ -22,9 +22,6 @@ export class SchedulerService {
         sa.created_at,
         sa.updated_at
       FROM scheduled_actions sa 
-      LEFT JOIN calendar_events e ON
-        e.start <= sa.next_run
-        AND e.end >= sa.next_run
       ORDER BY sa.next_run ASC;
     `);
 
@@ -93,7 +90,7 @@ export class SchedulerService {
         data.timezone,
         data.isActive !== false ? 1 : 0,
         data.retryCount || 0,
-        data.maxRetries || 3,
+        data.maxRetries ?? 3,
         data.lastRun,
         nextRun,
         Math.floor(new Date().getTime() / 1000),
@@ -106,7 +103,8 @@ export class SchedulerService {
     await this.updateScheduler();
 
     const [createdRow] = await query(
-      `SELECT * FROM scheduled_actions WHERE id = last_insert_rowid()`,
+      `SELECT * FROM scheduled_actions WHERE id = ?`,
+      [dbResponse.lastID],
     );
 
     return createdRow;
@@ -151,7 +149,7 @@ export class SchedulerService {
         data.timezone,
         data.isActive !== false ? 1 : 0,
         data.retryCount || 0,
-        data.maxRetries || 3,
+        data.maxRetries ?? 3,
         data.lastRun,
         data.nextRun,
         Math.floor(new Date().getTime() / 1000),
@@ -253,7 +251,8 @@ export class SchedulerService {
       [actionId],
     );
 
-    await this.updateScheduler();
+    const scheduleFields: Array<keyof ScheduledAction> = ["eventId", "eventName", "actionType", "time", "date", "isDaily", "timezone", "isActive"];
+    if (scheduleFields.some(field => data[field] !== undefined)) await this.updateScheduler();
     return updatedRow;
   }
 
@@ -284,7 +283,7 @@ export class SchedulerService {
 
   private static mapDbResponseToScheduledAction(dbResponse: any) {
     return dbResponse.map((action: any) => ({
-      id: action.id,
+      id: String(action.id),
       eventId: action.event_id,
       eventName: action.event_name,
       actionType: action.action_type,

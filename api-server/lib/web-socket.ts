@@ -1,9 +1,14 @@
 import WebSocket, { WebSocketServer } from "ws";
+import { isAllowedOrigin, isLocalHost } from "./local-access";
 
 export let webSocketServer: WebSocketServer | null = null;
 
 export const setupWebSocket = (server: any) => {
-  webSocketServer = new WebSocketServer({ server });
+  webSocketServer = new WebSocketServer({
+    server,
+    maxPayload: 1024 * 1024,
+    verifyClient: ({ req, origin }) => isLocalHost(req.headers.host) && isAllowedOrigin(origin || undefined),
+  });
 
   webSocketServer.on("connection", (ws) => {
     console.log("📡 WebSocket client connected");

@@ -8,7 +8,6 @@
   "build": {
     "appId": "com.avscheduler.desktop",
     "productName": "BAPS AV Scheduler",
-    "defaultArch": "universal",
     "compression": "maximum",
     "files": [
       "dist/api-server/**",
@@ -21,17 +20,33 @@
       "package.json"
     ],
     "directories": {
-      "buildResources": "build"
+      "buildResources": "resources",
+      "output": "release"
     },
     "mac": {
-      "defaultArch": "universal",
-      "target": "dmg"
+      "target": "dmg",
+      "category": "public.app-category.music",
+      "hardenedRuntime": true,
+      "entitlements": "resources/entitlements.mac.plist",
+      "entitlementsInherit": "resources/entitlements.mac.plist"
     },
     "win": {
       "target": "nsis"
     },
     "linux": {
       "target": "AppImage"
+    },
+    "artifactName": "BAPS-AV-Scheduler-${version}-${os}-${arch}.${ext}",
+    "asar": true,
+    "asarUnpack": [
+      "**/*.node"
+    ],
+    "publish": null,
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true
     }
   },
   "scripts": {
@@ -45,14 +60,22 @@
     "dev:api-only": "npm run api:dev",
     "dev:web-only": "npm run dev",
     "electron:dev": "cross-env NODE_ENV=development electron .",
-    "electron:build": "npm run build:clean && npm run build:static && npm run api:build && npm run build:package",
-    "electron:build-win": "npm run build:static && npm run api:build && electron-builder --win",
-    "electron:build-linux": "npm run build:clean && npm run build:static && npm run api:build && electron-builder --linux",
-    "build:clean": "rm -rf dist out .next",
+    "electron:build": "npm run build:prepare && npm run build:package",
+    "electron:build-win": "npm run build:prepare && npm run package:win -- x64",
+    "electron:build-linux": "npm run build:prepare && npm run package:linux",
+    "build:clean": "node scripts/clean-build.cjs",
     "build:static": "next build",
-    "build:package": "electron-builder",
+    "build:package": "node scripts/package-electron.cjs host",
     "test:routing": "node scripts/test-routing.js",
-    "prettier": "npx prettier --write \"./**/*.{js,jsx,mjs,cjs,ts,tsx,json}\""
+    "prettier": "npx prettier --write \"./**/*.{js,jsx,mjs,cjs,ts,tsx,json}\"",
+    "test": "node scripts/run-tests.cjs",
+    "build:clean-all": "node scripts/clean-build.cjs --installers",
+    "build:prepare": "npm run build:clean && npm run build:static && npm run api:build",
+    "package:mac": "node scripts/package-electron.cjs mac",
+    "package:win": "node scripts/package-electron.cjs win",
+    "package:linux": "node scripts/package-electron.cjs linux",
+    "electron:build-mac": "npm run build:prepare && npm run package:mac",
+    "verify:package": "node scripts/verify-package.cjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.9.0",
@@ -126,7 +149,8 @@
     "vaul": "^0.9.9",
     "winston": "^3.17.0",
     "ws": "^8.16.0",
-    "zod": "^3.23.8"
+    "zod": "^3.23.8",
+    "sax": "^1.4.1"
   },
   "devDependencies": {
     "@types/cors": "^2.8.18",

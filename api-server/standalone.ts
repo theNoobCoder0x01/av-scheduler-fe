@@ -2,7 +2,7 @@ import cors from "cors";
 import express from "express";
 import { createServer, Server } from "http";
 import { WebSocketServer } from "ws";
-import { initializeDB } from "./lib/db";
+import { initializeRuntime } from "./lib/runtime";
 import { setupWebSocket } from "./lib/web-socket";
 import calendarEventsRouter from "./routes/calender-events";
 import fileBrowserRouter from "./routes/file-browser";
@@ -11,12 +11,14 @@ import playerControlRouter from "./routes/player-control";
 import playlistsRouter from "./routes/playlists";
 import schedulerRoutes from "./routes/scheduler";
 import settingsRouter from "./routes/settings";
+import { localAccessOnly } from "./lib/local-access";
 
 const app = express();
 const apiServer: Server = createServer(app);
 const PORT = 8082;
 
 // Middleware
+app.use(localAccessOnly);
 app.use(
   cors({
     origin: ["http://localhost:3000", "http://localhost:3001"],
@@ -97,11 +99,11 @@ export const startStandaloneServer = async () => {
   try {
     // Initialize database
     console.log("🗄️  Initializing database...");
-    await initializeDB();
+    await initializeRuntime();
     console.log("✅ Database initialized");
 
     // Start server
-    apiServer.listen(PORT, () => {
+    apiServer.listen(PORT, "127.0.0.1", () => {
       console.log(
         `🚀 BAPS Music Scheduler API Server running at http://localhost:${PORT}`,
       );

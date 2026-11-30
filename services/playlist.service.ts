@@ -1,4 +1,5 @@
 import axios from "axios";
+import { getPlaylistFormat, isPlaylistFile, PlaylistFormatId } from "../lib/playlists/formats";
 
 const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL || "http://localhost:8082/api";
@@ -24,6 +25,7 @@ export interface CreatePlaylistRequest {
   tracks: string[];
   savePath: string;
   eventId?: string;
+  format?: PlaylistFormatId;
 }
 
 export interface CreatePlaylistResponse {
@@ -38,6 +40,9 @@ export interface PlaylistContent {
     name: string;
     path: string;
     trackCount: number;
+    totalTracks: number;
+    invalidTracks: number;
+    format: PlaylistFormatId;
   };
 }
 
@@ -105,21 +110,10 @@ export class PlaylistService {
   }
 
   static isPlaylistFile(filePath: string): boolean {
-    const ext = filePath.split(".").pop()?.toLowerCase();
-    return ext === "m3u" || ext === "m3u8" || ext === "pls";
+    return isPlaylistFile(filePath);
   }
 
-  static getPlaylistType(filePath: string): "M3U" | "M3U8" | "PLS" | "Unknown" {
-    const ext = filePath.split(".").pop()?.toLowerCase();
-    switch (ext) {
-      case "m3u":
-        return "M3U";
-      case "m3u8":
-        return "M3U8";
-      case "pls":
-        return "PLS";
-      default:
-        return "Unknown";
-    }
+  static getPlaylistType(filePath: string): string {
+    return getPlaylistFormat(filePath)?.label || "Unknown";
   }
 }

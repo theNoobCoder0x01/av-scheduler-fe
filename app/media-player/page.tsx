@@ -29,7 +29,7 @@ export default function MediaPlayerPage() {
     );
 
     if (playlist) {
-      const decodedPlaylist = decodeURIComponent(playlist);
+      const decodedPlaylist = playlist;
       console.log("🎵 Setting playlist from URL:", decodedPlaylist);
       setPlaylistPath(decodedPlaylist);
       setAutoPlay(autoPlayParam === "true");

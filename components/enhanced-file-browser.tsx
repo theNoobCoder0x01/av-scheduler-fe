@@ -1,5 +1,7 @@
 "use client";
 
+import { PLAYLIST_EXTENSIONS } from "@/lib/playlists/formats";
+
 import React, { useCallback, useEffect, useRef } from 'react';
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -81,7 +83,7 @@ const FileIcon: React.FC<FileIconProps> = ({ item, size = 'md' }) => {
 
   const ext = item.extension.toLowerCase().replace('.', '');
   const videoExtensions = ['mp4', 'webm', 'ogg', 'mov', 'avi', 'mkv', 'wmv', 'flv', '3gp', 'm4v', 'mpg', 'mpeg', 'ogv'];
-  const playlistExtensions = ['m3u', 'm3u8', 'pls'];
+  const playlistExtensions = PLAYLIST_EXTENSIONS;
   const audioExtensions = ['mp3', 'wav', 'flac', 'aac', 'm4a', 'wma', 'opus'];
 
   if (playlistExtensions.includes(ext)) {

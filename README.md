@@ -33,6 +33,8 @@ A comprehensive media scheduling application with calendar integration, playlist
 
 ### Electron App (For Production)
 
+For automated Windows and macOS installers, follow the [step-by-step release guide](docs/RELEASING.md). GitHub Actions builds Windows x64, macOS Apple Silicon, and macOS Intel; the first build needs no signing certificates.
+
 1. **Development Mode:**
    ```bash
    npm run electron:dev
@@ -240,7 +242,7 @@ Use `npm run dev:local` for the best development experience with hot reload on b
 
 ### Electron Distribution
 1. Build the application: `npm run electron:build`
-2. Find the built application in the `dist` folder
+2. Find the installer in the `release` folder (`dist` contains compiled application code)
 3. Distribute the appropriate package for your platform
 
 ### Adding New Pages

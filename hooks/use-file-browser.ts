@@ -1,3 +1,4 @@
+import { PLAYLIST_EXTENSIONS } from "@/lib/playlists/formats";
 import { useCallback, useEffect, useState, useRef } from 'react';
 import { 
   FileBrowserService, 
@@ -78,7 +79,6 @@ const SUPPORTED_MEDIA_EXTENSIONS = [
   'm3u8', 'webm', 'ogv'
 ];
 
-const PLAYLIST_EXTENSIONS = ['m3u', 'm3u8', 'pls'];
 
 export function useFileBrowser(options: FileBrowserOptions = {}) {
   const {
@@ -106,6 +106,7 @@ export function useFileBrowser(options: FileBrowserOptions = {}) {
 
   // Cleanup on unmount
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
       mountedRef.current = false;
     };

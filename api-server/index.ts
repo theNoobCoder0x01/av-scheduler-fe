@@ -16,11 +16,14 @@ import playerControlRouter from "./routes/player-control";
 import playlistsRouter from "./routes/playlists";
 import schedulerRoutes from "./routes/scheduler";
 import settingsRouter from "./routes/settings";
+import { initializeRuntime } from "./lib/runtime";
+import { localAccessOnly } from "./lib/local-access";
 
 const app = express();
 const apiServer: Server = createServer(app);
 const PORT = 8082;
 
+app.use(localAccessOnly);
 app.use(cors());
 app.use(express.json());
 
@@ -68,8 +71,9 @@ function setupAutomatedRouting() {
 // Initialize automated routing
 setupAutomatedRouting();
 
-export const startServer = (callback: () => any) => {
-  apiServer.listen(PORT, () => {
+export const startServer = async (callback: () => any) => {
+  await initializeRuntime();
+  apiServer.listen(PORT, "127.0.0.1", () => {
     console.info(`🚀 Local API server running at http://localhost:${PORT}`);
     console.info(`📁 Static files served from: ${outDir}`);
     console.info(

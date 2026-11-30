@@ -19,6 +19,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { PLAYLIST_FORMATS, PlaylistFormatId, playlistFilename } from "@/lib/playlists/formats";
+import { serializePlaylist } from "@/lib/playlists/serialize";
 import { useToast } from "@/hooks/use-toast";
 import { ICalendarEvent } from "@/models/calendar-event.model";
 import { PlaylistService } from "@/services/playlist.service";
@@ -60,6 +62,7 @@ export default function PlaylistCreator({
   const [isCreating, setIsCreating] = useState(false);
   const [showSaveDialog, setShowSaveDialog] = useState(false);
   const [saveMethod, setSaveMethod] = useState<"download" | "server">("server");
+  const [format, setFormat] = useState<PlaylistFormatId>("m3u");
   const { toast } = useToast();
 
   // Load default playlist path from settings
@@ -202,15 +205,14 @@ export default function PlaylistCreator({
 
   const createPlaylistViaServer = async () => {
     try {
-      const fileName = playlistName.endsWith(".m3u")
-        ? playlistName
-        : `${playlistName}.m3u`;
+      const fileName = playlistFilename(playlistName, format);
 
       const trackPaths = selectedTracks.map((track) => track.path);
 
       // Call backend API to create playlist
       const result = await PlaylistService.createPlaylist({
         name: fileName,
+        format,
         tracks: trackPaths,
         savePath: saveLocation,
         eventId: selectedEvent !== "none" ? selectedEvent : undefined,
@@ -237,19 +239,11 @@ export default function PlaylistCreator({
 
   const createPlaylistViaDownload = async () => {
     try {
-      // Generate M3U content
-      const trackPaths = selectedTracks.map((track) => track.path).join("\n");
-      const m3uContent = `#EXTM3U\n${selectedTracks
-        .map((track) => `#EXTINF:-1,${track.name}\n${track.path}`)
-        .join("\n")}`;
-
-      // Create filename with .m3u extension
-      const fileName = playlistName.endsWith(".m3u")
-        ? playlistName
-        : `${playlistName}.m3u`;
-
-      // Create a Blob and download
-      const blob = new Blob([m3uContent], { type: "audio/x-mpegurl" });
+      const content = serializePlaylist({ title: playlistName, tracks: selectedTracks.map(track => ({
+        locations: [track.path], title: track.name, duration: track.duration,
+      })) }, format);
+      const fileName = playlistFilename(playlistName, format);
+      const blob = new Blob([content], { type: PLAYLIST_FORMATS.find(item => item.id === format)!.mimeType });
       const url = URL.createObjectURL(blob);
 
       // Create a temporary link and click it to trigger download
@@ -430,6 +424,13 @@ export default function PlaylistCreator({
                       </div>
 
                       <div>
+                        <Label>Playlist Format</Label>
+                        <Select value={format} onValueChange={value => setFormat(value as PlaylistFormatId)}>
+                          <SelectTrigger><SelectValue /></SelectTrigger>
+                          <SelectContent>
+                            {PLAYLIST_FORMATS.map(item => <SelectItem key={item.id} value={item.id}>{item.label}</SelectItem>)}
+                          </SelectContent>
+                        </Select>
                         <Label>Save Method</Label>
                         <Select
                           value={saveMethod}

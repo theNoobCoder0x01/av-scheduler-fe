@@ -16,6 +16,7 @@ export interface MediaMetadata {
 
 export class MediaService {
   static getStreamUrl(filePath: string): string {
+    if (/^https?:\/\//i.test(filePath)) return filePath;
     // Encode the path properly to handle special characters
     const encodedPath = encodeURIComponent(filePath);
     return `${API_BASE_URL}/media/stream/${encodedPath}`;

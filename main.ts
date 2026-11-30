@@ -3,6 +3,7 @@ import { Server } from "http";
 import * as path from "path";
 import { WebSocketServer } from "ws";
 import { startServer } from "./api-server";
+import { actionScheduler } from "./api-server/lib/scheduler";
 
 let mainWindow: BrowserWindow | null = null;
 let mediaPlayerWindow: BrowserWindow | null = null;
@@ -14,8 +15,8 @@ let servers: {
 /**
  * Starts the API server as a child process.
  */
-function startApiServer() {
-  servers = startServer(() => {
+async function startApiServer() {
+  servers = await startServer(() => {
     // Start Express server first
     createMainWindow(); // Then create the Electron window
 
@@ -190,6 +191,7 @@ ipcMain.handle("close-media-player", async () => {
  * Clean up child processes on app quit.
  */
 function cleanupProcesses() {
+  actionScheduler.shutdown();
   if (servers.apiServer) {
     servers.apiServer.close();
     servers.apiServer = null;
@@ -202,7 +204,10 @@ function cleanupProcesses() {
 
 // App lifecycle events
 app.on("ready", () => {
-  startApiServer();
+  startApiServer().catch(error => {
+    dialog.showErrorBox("Unable to start AV Scheduler", String(error));
+    app.quit();
+  });
 });
 
 app.on("window-all-closed", () => {

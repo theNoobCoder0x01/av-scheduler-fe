@@ -1,26 +1,17 @@
 "use client";
 
-import React, { useCallback, useEffect, useState, useRef } from 'react';
+import { serializePlaylist } from "@/lib/playlists/serialize";
+import { PLAYLIST_EXTENSIONS, PLAYLIST_FORMATS, PlaylistFormatId, playlistFilename } from "@/lib/playlists/formats";
+
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { ScrollArea } from "@/components/ui/scroll-area";
-import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import {
   Dialog,
   DialogContent,
   DialogHeader,
-  DialogTitle,
-  DialogTrigger,
+  DialogTitle
 } from "@/components/ui/dialog";
 import {
   DropdownMenu,
@@ -29,68 +20,50 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import {
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-} from "@/components/ui/tabs";
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
 import {
   Tooltip,
   TooltipContent,
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { Textarea } from "@/components/ui/textarea";
-import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
 import { ICalendarEvent } from "@/models/calendar-event.model";
 import { PlaylistService } from "@/services/playlist.service";
 import { SettingsService } from "@/services/settings.service";
-import EnhancedFileBrowser from "./enhanced-file-browser";
 import {
-  Music,
+  Check,
+  Copy,
+  Download,
+  Eye,
   FileMusic,
   FolderOpen,
+  Grid3X3,
+  GripVertical,
+  Heart,
+  List,
+  MoreHorizontal,
+  Music,
   Save,
-  Download,
-  Upload,
+  Search,
   Server,
-  Trash2,
-  X,
-  Plus,
-  Copy,
-  Edit,
-  Play,
-  Pause,
-  SkipForward,
-  SkipBack,
-  Shuffle,
-  Repeat,
-  Volume2,
-  Clock,
-  Hash,
-  Calendar,
-  Filter,
   SortAsc,
   SortDesc,
-  Grid3X3,
-  List,
-  Search,
-  MoreHorizontal,
-  Check,
-  AlertTriangle,
-  Info,
-  Star,
-  Heart,
-  Zap,
-  Magic,
-  ChevronDown,
-  ChevronUp,
-  GripVertical,
-  Eye,
-  EyeOff,
+  Trash2,
+  X
 } from "lucide-react";
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import EnhancedFileBrowser from "./enhanced-file-browser";
 
 interface PlaylistTrack {
   id: string;
@@ -218,6 +191,7 @@ export default function EnhancedPlaylistCreator({
 
   // Settings
   const [defaultPlaylistPath, setDefaultPlaylistPath] = useState<string>('');
+  const [format, setFormat] = useState<PlaylistFormatId>("m3u");
   const [saveMethod, setSaveMethod] = useState<'download' | 'server'>('server');
   const [saveLocation, setSaveLocation] = useState<string>('');
 
@@ -357,7 +331,7 @@ export default function EnhancedPlaylistCreator({
     try {
       setIsLoading(true);
       // Load existing playlist
-      const playlistData = await PlaylistService.loadPlaylist(playlistPath);
+      const playlistData = await PlaylistService.loadPlaylistContent(playlistPath);
       
       if (playlistData.tracks) {
         const loadedTracks: PlaylistTrack[] = playlistData.tracks.map((trackPath, index) => ({
@@ -534,7 +508,7 @@ export default function EnhancedPlaylistCreator({
         break;
       case 'playlist':
         filteredTracks = filteredTracks.filter(track => 
-          ['m3u', 'm3u8', 'pls'].includes(track.format || '')
+          PLAYLIST_EXTENSIONS.includes(track.format || '')
         );
         break;
       case 'favorites':
@@ -639,38 +613,24 @@ export default function EnhancedPlaylistCreator({
 
     setIsCreating(true);
     try {
-      const fileName = metadata.name.endsWith('.m3u')
-        ? metadata.name
-        : `${metadata.name}.m3u`;
+      const fileName = playlistFilename(metadata.name, format);
 
       const trackPaths = tracks.map(track => track.path);
 
       if (saveMethod === 'server') {
         const result = await PlaylistService.createPlaylist({
           name: fileName,
+          format,
           tracks: trackPaths,
           savePath: saveLocation,
           eventId: metadata.eventId,
-          metadata: {
-            description: metadata.description,
-            tags: metadata.tags,
-            trackMetadata: tracks.map(track => ({
-              id: track.id,
-              name: track.name,
-              artist: track.artist,
-              album: track.album,
-              duration: track.duration,
-              isFavorite: track.isFavorite,
-              tags: track.tags,
-              notes: track.notes,
-            })),
-          },
+
         });
 
         const fullPath = result.filePath;
         const finalMetadata: PlaylistMetadata = {
           ...metadata,
-          id: result.id || `playlist-${Date.now()}`,
+          id: `playlist-${Date.now()}`,
           name: fileName,
         };
 
@@ -697,7 +657,9 @@ export default function EnhancedPlaylistCreator({
         setShowSaveDialog(false);
       } else {
         // Download method
-        const m3uContent = generateM3UContent();
+        const m3uContent = serializePlaylist({ title: metadata.name, tracks: tracks.map(track => ({
+          locations: [track.path], title: track.name, creator: track.artist, album: track.album, duration: track.duration,
+        })) }, format);
         downloadPlaylist(fileName, m3uContent);
       }
     } catch (error) {
@@ -709,22 +671,10 @@ export default function EnhancedPlaylistCreator({
     } finally {
       setIsCreating(false);
     }
-  }, [validatePlaylist, metadata, tracks, saveMethod, saveLocation, onPlaylistCreated, toast]);
-
-  const generateM3UContent = useCallback(() => {
-    const header = '#EXTM3U\n';
-    const trackEntries = tracks.map(track => {
-      const duration = track.duration ? Math.floor(track.duration) : -1;
-      const artist = track.artist || 'Unknown Artist';
-      const title = track.name;
-      return `#EXTINF:${duration},${artist} - ${title}\n${track.path}`;
-    }).join('\n');
-    
-    return header + trackEntries;
-  }, [tracks]);
+  }, [validatePlaylist, metadata, tracks, format, saveMethod, saveLocation, onPlaylistCreated, toast]);
 
   const downloadPlaylist = useCallback((fileName: string, content: string) => {
-    const blob = new Blob([content], { type: 'audio/x-mpegurl' });
+    const blob = new Blob([content], { type: PLAYLIST_FORMATS.find(item => item.id === format)!.mimeType });
     const url = URL.createObjectURL(blob);
     
     const a = document.createElement('a');
@@ -740,7 +690,7 @@ export default function EnhancedPlaylistCreator({
       title: 'Playlist downloaded',
       description: `"${fileName}" has been downloaded`,
     });
-  }, [toast]);
+  }, [toast, format]);
 
   // Render track item
   const renderTrackItem = useCallback((track: PlaylistTrack, index: number) => {
@@ -1169,6 +1119,13 @@ export default function EnhancedPlaylistCreator({
             </div>
 
             <div>
+              <Label>Playlist Format</Label>
+              <Select value={format} onValueChange={value => setFormat(value as PlaylistFormatId)}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {PLAYLIST_FORMATS.map(item => <SelectItem key={item.id} value={item.id}>{item.label}</SelectItem>)}
+                </SelectContent>
+              </Select>
               <Label>Save Method</Label>
               <Select
                 value={saveMethod}

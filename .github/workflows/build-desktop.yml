@@ -1,0 +1,160 @@
+name: Build Desktop Installers
+
+on:
+  workflow_dispatch:
+    inputs:
+      signed:
+        description: "Sign Windows and sign/notarize macOS (requires secrets; leave off for the first build)"
+        type: boolean
+        default: false
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows x64
+            runner: windows-2022
+            platform: win
+            arch: x64
+          - name: macOS Apple Silicon
+            runner: macos-15
+            platform: mac
+            arch: arm64
+          - name: macOS Intel
+            runner: macos-15-intel
+            platform: mac
+            arch: x64
+    env:
+      # For tagged builds, opt in later with repository variable RELEASE_SIGNING_ENABLED=true.
+      SIGN_RELEASE: ${{ (github.event_name == 'workflow_dispatch' && inputs.signed) || (github.event_name == 'push' && vars.RELEASE_SIGNING_ENABLED == 'true') }}
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Verify release version and runner architecture
+        env:
+          EXPECTED_ARCH: ${{ matrix.arch }}
+        run: |
+          node scripts/check-release-version.cjs
+          node -e "if (process.arch !== process.env.EXPECTED_ARCH) throw new Error('Runner architecture does not match target')"
+
+      - name: Install locked dependencies
+        shell: bash
+        run: |
+          # electron-builder's native toolchain includes a public git dependency; no SSH key is needed.
+          git config --global url."https://github.com/".insteadOf "ssh://git@github.com/"
+          npm ci --no-audit --no-fund
+
+      - name: Run regression tests
+        run: npm test
+
+      - name: Compile application
+        run: npm run build:prepare
+
+      - name: Package without a paid signing certificate
+        if: env.SIGN_RELEASE != 'true'
+        run: npm run package:${{ matrix.platform }} -- ${{ matrix.arch }}
+
+      - name: Sign and notarize macOS
+        if: env.SIGN_RELEASE == 'true' && matrix.platform == 'mac'
+        env:
+          CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: npm run package:mac -- ${{ matrix.arch }} --signed
+
+      - name: Sign Windows
+        if: env.SIGN_RELEASE == 'true' && matrix.platform == 'win'
+        env:
+          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+        run: npm run package:win -- ${{ matrix.arch }} --signed
+
+      - name: Verify packaged files and SQLite runtime
+        run: npm run verify:package -- ${{ matrix.platform }}
+
+      - name: Generate installer checksums
+        shell: bash
+        run: |
+          node scripts/installer-checksums.cjs
+          echo "### ${{ matrix.name }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "Download the **installers-${{ matrix.platform }}-${{ matrix.arch }}** artifact below." >> "$GITHUB_STEP_SUMMARY"
+          echo "Certificate signing enabled: $SIGN_RELEASE" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload installers
+        uses: actions/upload-artifact@v4
+        with:
+          name: installers-${{ matrix.platform }}-${{ matrix.arch }}
+          path: |
+            release/*.exe
+            release/*.dmg
+            release/SHA256SUMS-*.txt
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+
+  draft-release:
+    name: Collect installers into a draft release
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Download all installers
+        uses: actions/download-artifact@v4
+        with:
+          pattern: installers-*
+          merge-multiple: true
+          path: installers
+
+      - name: Create or update draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.ref_name }}
+          SIGN_RELEASE: ${{ vars.RELEASE_SIGNING_ENABLED == 'true' }}
+        shell: bash
+        run: |
+          if gh release view "$RELEASE_TAG" > /dev/null 2>&1; then
+            if [ "$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft)" != "true" ]; then
+              echo "Refusing to replace assets on an already published release."
+              exit 1
+            fi
+          else
+            if [ "$SIGN_RELEASE" = "true" ]; then
+              printf '%s\n' 'Windows installer and macOS installers built with certificate signing enabled.' > release-notes.md
+            else
+              printf '%s\n' 'Internal test build. Windows is unsigned; macOS is ad-hoc signed and not notarized. Operating-system security prompts are expected.' > release-notes.md
+            fi
+            printf '\n%s\n' 'Choose win-x64 for Windows, mac-arm64 for Apple Silicon, or mac-x64 for Intel. Installers do not include VLC or your media files. Smoke-test installation and playback before publishing.' >> release-notes.md
+            gh release create "$RELEASE_TAG" --verify-tag --draft --title "BAPS AV Scheduler $RELEASE_TAG" --notes-file release-notes.md
+          fi
+          gh release upload "$RELEASE_TAG" installers/* --clobber

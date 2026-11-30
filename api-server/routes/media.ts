@@ -1,6 +1,7 @@
 import express from "express";
 import fs from "fs";
 import path from "path";
+import { parseByteRange } from "../lib/byte-range";
 
 const mediaRouter = express.Router();
 
@@ -94,7 +95,7 @@ mediaRouter.get("/stream/:encodedPath(*)", (req, res) => {
     // Decode the path properly
     let filePath: string;
     try {
-      filePath = decodeURIComponent(encodedPath);
+      filePath = encodedPath;
     } catch (decodeError) {
       console.error("❌ Invalid encoded path:", encodedPath);
       res.status(400).json({ error: "Invalid file path encoding" });
@@ -111,6 +112,10 @@ mediaRouter.get("/stream/:encodedPath(*)", (req, res) => {
     }
 
     const stat = fs.statSync(filePath);
+    if (!stat.isFile()) {
+      res.status(400).json({ error: "Media path is not a file" });
+      return;
+    }
     const fileSize = stat.size;
     const range = req.headers.range;
 
@@ -195,25 +200,15 @@ mediaRouter.get("/stream/:encodedPath(*)", (req, res) => {
       // Handle range requests for streaming
       console.log("🎯 Processing range request:", range);
 
-      const parts = range.replace(/bytes=/, "").split("-");
-      const start = parseInt(parts[0], 10);
-      const end = parts[1] ? parseInt(parts[1], 10) : fileSize - 1;
-
-      // Validate range
-      if (start >= fileSize || end >= fileSize || start > end) {
-        console.error(
-          "❌ Invalid range:",
-          start,
-          "-",
-          end,
-          "for file size:",
-          fileSize,
-        );
+      const parsedRange = parseByteRange(range, fileSize);
+      if (!parsedRange) {
         res.status(416).set({
           "Content-Range": `bytes */${fileSize}`,
-        });
+        }).end();
         return;
       }
+
+      const { start, end } = parsedRange;
 
       const chunksize = end - start + 1;
       const file = fs.createReadStream(filePath, { start, end });
@@ -244,6 +239,7 @@ mediaRouter.get("/stream/:encodedPath(*)", (req, res) => {
       });
 
       file.pipe(res);
+      res.on("close", () => file.destroy());
     } else {
       // Send entire file
       console.log("📤 Sending entire file");
@@ -265,6 +261,7 @@ mediaRouter.get("/stream/:encodedPath(*)", (req, res) => {
       });
 
       stream.pipe(res);
+      res.on("close", () => stream.destroy());
     }
   } catch (error) {
     console.error("❌ Error streaming media:", error);
@@ -297,7 +294,7 @@ mediaRouter.get("/metadata/:encodedPath(*)", async (req, res) => {
 
     let filePath: string;
     try {
-      filePath = decodeURIComponent(encodedPath);
+      filePath = encodedPath;
     } catch (decodeError) {
       res.status(400).json({ error: "Invalid file path encoding" });
       return;

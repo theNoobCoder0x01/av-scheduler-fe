@@ -2,6 +2,7 @@
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
+import { isPlaylistFile } from "@/lib/playlists/formats";
 import { PlaylistService } from "@/services/playlist.service";
 import { WebSocketService } from "@/services/web-socket.service";
 import { Music, Video } from "lucide-react";
@@ -37,13 +38,7 @@ export default function MediaPlayerContainer({
   const [shouldAutoPlay, setShouldAutoPlay] = useState(autoPlay);
   const { toast } = useToast();
 
-  // Check if a file is a playlist file
-  const isPlaylistFile = (filePath: string): boolean => {
-    const ext = filePath.split(".").pop()?.toLowerCase();
-    return ext === "m3u" || ext === "m3u8" || ext === "pls";
-  };
-
-  // Load playlist from M3U file
+  // Load a playlist through the format-independent API
   const loadPlaylistFromFile = async (
     filePath: string,
     autoPlayFlag: boolean = false
