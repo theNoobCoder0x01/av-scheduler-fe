@@ -27,24 +27,19 @@ try {
   const appBuilderRequire = createRequire(builderRequire.resolve("app-builder-lib/package.json"));
   const asar = appBuilderRequire("@electron/asar");
   const contents = new Set(asar.listPackage(archive).map(filename => filename.replace(/\\/g, "/").replace(/^\//, "")));
-  for (const required of ["dist/main.js", "dist/preload.js", "dist/api-server/index.js", "dist/api-server/lib/playlists/index.js", "out/index.html", "out/media-player.html"]) {
+  for (const required of ["dist/main.js", "dist/preload.js", "dist/api-server/index.js", "dist/api-server/lib/playlists/index.js", "out/index.html", "out/media-player.html", "node_modules/sqlite3/lib/sqlite3.js", "node_modules/sqlite3/lib/sqlite3-binding.js"]) {
     if (!contents.has(required)) throw new Error(`Missing packaged file: ${required}`);
   }
   const nativeAddon = walk(path.join(resources, "app.asar.unpacked")).find(filename => path.basename(filename) === "node_sqlite3.node");
   if (!nativeAddon) throw new Error("SQLite native addon is missing from app.asar.unpacked");
-  // Load the shipped native binary using the shipped Electron runtime. No user DB or GUI is opened.
-  const smokeTest = `
-    const { Database } = require(process.argv[1]);
-    const db = new Database(':memory:', error => {
-      if (error) throw error;
-      db.exec('CREATE TABLE smoke (id INTEGER); INSERT INTO smoke VALUES (1);', error => {
-        if (error) throw error;
-        db.close(error => { if (error) throw error; console.log('SQLite package smoke test passed'); });
-      });
-    });
-  `;
-  const output = execFileSync(executable, ["-e", smokeTest, nativeAddon], {
-    env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" }, encoding: "utf8", timeout: 30000,
+  // Electron's Node mode supports ASAR, so use the shipped module's public API
+  // rather than constructing an uninitialized Database from the raw .node file.
+  const env = { ...process.env, ELECTRON_RUN_AS_NODE: "1" };
+  delete env.ELECTRON_NO_ASAR;
+  delete env.NODE_PATH;
+  delete env.NODE_OPTIONS;
+  const output = execFileSync(executable, [path.join(__dirname, "sqlite-smoke.cjs"), archive], {
+    env, encoding: "utf8", timeout: 30000,
   });
   if (!output.includes("SQLite package smoke test passed")) throw new Error("SQLite package smoke test did not complete");
   console.log(output.trim());
