@@ -75,7 +75,8 @@
     "package:win": "node scripts/package-electron.cjs win",
     "package:linux": "node scripts/package-electron.cjs linux",
     "electron:build-mac": "npm run build:prepare && npm run package:mac",
-    "verify:package": "node scripts/verify-package.cjs"
+    "verify:package": "node scripts/verify-package.cjs",
+    "typecheck": "tsc --project tsconfig.json --noEmit --incremental false --pretty false"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.9.0",
@@ -109,7 +110,7 @@
     "@radix-ui/react-tooltip": "^1.1.2",
     "@reduxjs/toolkit": "^2.0.1",
     "@tailwindcss/container-queries": "^0.1.1",
-    "@types/node": "20.6.2",
+    "@types/node": "22.15.21",
     "@types/react": "^18.2.25",
     "@types/react-dom": "18.2.7",
     "@types/ws": "^8.5.10",

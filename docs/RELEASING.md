@@ -14,7 +14,7 @@ The **Build Desktop Installers** workflow creates these downloads:
 
 The two Mac installers are separate downloads. Each platform/architecture gets its own native runner and SQLite build. Windows ARM64 is not included in this initial setup.
 
-Each job installs locked dependencies with `npm ci`, runs regression tests, compiles the application, packages it, checks the packaged files, and loads the shipped SQLite addon using the shipped Electron runtime against an in-memory database. It uploads installers and SHA-256 checksums only after those checks pass. This check does not replace testing the installed GUI and VLC playback.
+Each job installs locked dependencies with `npm ci`, runs regression tests and a standalone TypeScript check, compiles the application, packages it, checks the packaged files, and loads the shipped SQLite addon using the shipped Electron runtime against an in-memory database. The standalone check reports compiler errors together before Next.js starts its build. The root Node types match the version used by Electron. Jobs upload installers and SHA-256 checksums only after those checks pass. This check does not replace testing the installed GUI and VLC playback.
 
 ## 1. Put the workflow on GitHub
 

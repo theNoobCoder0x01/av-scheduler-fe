@@ -72,6 +72,9 @@ jobs:
       - name: Run regression tests
         run: npm test
 
+      - name: Check TypeScript
+        run: npm run typecheck
+
       - name: Compile application
         run: npm run build:prepare
 
