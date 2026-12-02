@@ -15,8 +15,44 @@ test("internal builds cannot silently use developer signing credentials", () => 
   assert.equal(env.AZURE_CLIENT_SECRET, undefined);
   assert.equal(env.CSC_IDENTITY_AUTO_DISCOVERY, "false");
   assert(args.includes("--config.mac.identity=-"));
+  assert(args.includes("--config.mac.sign=./scripts/sign-mac-adhoc.cjs"));
+  assert(args.includes("--config.forceCodeSigning=true"));
   assert(args.includes("--config.mac.notarize=false"));
   assert.equal(credentials.CSC_LINK, "secret", "do not mutate the caller's environment");
+});
+
+test("internal Mac signer bypasses certificate lookup, preserves entitlements, and propagates failures", async () => {
+  const fs = require("node:fs");
+  const vm = require("node:vm");
+  let captured;
+  let failure;
+  const builderRequire = name => {
+    assert.equal(name, "@electron/osx-sign");
+    return { signAsync: async options => { captured = options; if (failure) throw failure; } };
+  };
+  builderRequire.resolve = name => name;
+  const sandbox = {
+    module: { exports: {} },
+    require: Object.assign(name => {
+      assert.equal(name, "node:module");
+      return { createRequire: () => builderRequire };
+    }, { resolve: name => name }),
+  };
+  vm.runInNewContext(fs.readFileSync(require.resolve("../scripts/sign-mac-adhoc.cjs"), "utf8"), sandbox);
+  const sign = sandbox.module.exports;
+  const options = { app: "/tmp/App With Spaces.app", optionsForFile: () => ({ entitlements: "internal.plist", hardenedRuntime: true }) };
+  await sign(options);
+  assert.equal(captured.app, options.app);
+  assert.equal(captured.identity, "-");
+  assert.equal(captured.identityValidation, false);
+  assert.equal(captured.preAutoEntitlements, false);
+  assert.equal(captured.strictVerify, true);
+  const perFile = captured.optionsForFile(options.app);
+  assert.equal(perFile.entitlements, "internal.plist");
+  assert.equal(perFile.hardenedRuntime, true);
+  assert.equal(perFile.timestamp, "none");
+  failure = new Error("codesign failed");
+  await assert.rejects(() => sign(options), /codesign failed/);
 });
 
 test("signed builds fail early without credentials and never publish during packaging", () => {

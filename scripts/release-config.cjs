@@ -13,8 +13,11 @@ function packagingOptions(platform, architecture, signed, environment = process.
     }
     env.CSC_IDENTITY_AUTO_DISCOVERY = "false";
     if (platform === "mac") {
-      // Ad-hoc signing keeps Apple Silicon binaries runnable without a paid certificate.
+      // Builder 26.0.12 looks up "-" as a keychain identity. Use a custom
+      // signer so internal builds receive a real ad-hoc bundle signature.
       args.push("--config.mac.identity=-", "--config.mac.notarize=false",
+        "--config.mac.sign=./scripts/sign-mac-adhoc.cjs",
+        "--config.forceCodeSigning=true",
         "--config.mac.entitlements=resources/entitlements.mac.adhoc.plist",
         "--config.mac.entitlementsInherit=resources/entitlements.mac.adhoc.plist");
     }

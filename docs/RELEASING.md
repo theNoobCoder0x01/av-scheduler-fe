@@ -14,7 +14,7 @@ The **Build Desktop Installers** workflow creates these downloads:
 
 The two Mac installers are separate downloads. Each platform/architecture gets its own native runner and SQLite build. Windows ARM64 is not included in this initial setup.
 
-Each job installs locked dependencies with `npm ci`, runs regression tests and a standalone TypeScript check, compiles the application, packages it, checks the packaged files, and loads the shipped SQLite addon using the shipped Electron runtime against an in-memory database. The standalone check reports compiler errors together before Next.js starts its build. The root Node types match the version used by Electron. Jobs upload installers and SHA-256 checksums only after those checks pass. This check does not replace testing the installed GUI and VLC playback.
+Each job installs locked dependencies with `npm ci`, runs regression tests and a standalone TypeScript check, compiles the application, packages it, checks the packaged files, and loads the shipped SQLite addon using the shipped Electron runtime against an in-memory database. Mac builds also require a valid bundle signature with `codesign --verify --deep --strict`. The standalone check reports compiler errors together before Next.js starts its build. The root Node types match the version used by Electron. Jobs upload installers and SHA-256 checksums only after those checks pass. This check does not replace testing the installed GUI and VLC playback.
 
 ## 1. Put the workflow on GitHub
 
@@ -53,6 +53,20 @@ On a test computer, install the app, open it, select a playlist folder, load M3U
 User data stays in the existing `~/.baps-scheduler/` folder (`db.sqlite`, `settings.json`, and the default playlists folder). On Windows, `~` means your user profile folder. The workflow does not copy your computer's settings, database, or media into the installer. Back up this folder before testing upgrades with real schedules.
 
 The first builds use no paid certificates. Windows is unsigned. macOS uses an ad-hoc signature and is **not notarized**; this is not a Developer ID signature. Security prompts or blocks are expected. Only open builds you trust through the operating system's supported approval process. Certificate signing is a separate optional setup below.
+
+### Opening a trusted internal Mac build
+
+An ad-hoc signature allows the bundle to pass integrity checks, but does not establish a verified developer identity or provide Apple notarization. macOS may still block a downloaded internal build. Try **System Settings → Privacy & Security → Open Anyway** after attempting to open the app.
+
+For your own trusted internal build, if macOS still reports it as damaged, first copy it to `/Applications` and verify the complete signature. Only if that succeeds, remove the download quarantine from this specific app and open it:
+
+```sh
+codesign --verify --deep --strict --verbose=2 "/Applications/BAPS AV Scheduler.app" &&
+  xattr -dr com.apple.quarantine "/Applications/BAPS AV Scheduler.app" &&
+  open "/Applications/BAPS AV Scheduler.app"
+```
+
+If signature verification fails, stop and replace the app with a newly verified build. Clearing quarantine does not repair a bad signature. For distribution without these manual steps, configure Developer ID signing and notarization below.
 
 ## 4. Create a versioned draft release
 

@@ -18,6 +18,10 @@ try {
     ? path.basename(filename) === "BAPS AV Scheduler.exe"
     : filename.endsWith(path.join("Contents", "MacOS", "BAPS AV Scheduler")));
   if (!executable) throw new Error("Packaged application executable was not found");
+  if (platform === "mac") {
+    const app = path.resolve(path.dirname(executable), "..", "..");
+    execFileSync("/usr/bin/codesign", ["--verify", "--deep", "--strict", "--verbose=2", app], { stdio: "inherit" });
+  }
   const resources = platform === "mac"
     ? path.resolve(path.dirname(executable), "..", "Resources")
     : path.join(path.dirname(executable), "resources");
