@@ -103,14 +103,10 @@ jobs:
         run: npm run verify:package -- ${{ matrix.platform }}
 
       - name: Generate installer checksums
-        shell: bash
-        run: |
-          node scripts/installer-checksums.cjs
-          echo "### ${{ matrix.name }}" >> "$GITHUB_STEP_SUMMARY"
-          echo "Download the **installers-${{ matrix.platform }}-${{ matrix.arch }}** artifact below." >> "$GITHUB_STEP_SUMMARY"
-          echo "Certificate signing enabled: $SIGN_RELEASE" >> "$GITHUB_STEP_SUMMARY"
+        run: node scripts/installer-checksums.cjs
 
       - name: Upload installers
+        id: installers
         uses: actions/upload-artifact@v4
         with:
           name: installers-${{ matrix.platform }}-${{ matrix.arch }}
@@ -122,8 +118,30 @@ jobs:
           retention-days: 14
           compression-level: 0
 
+      - name: Show installer download and release status
+        shell: bash
+        env:
+          BUILD_NAME: ${{ matrix.name }}
+          ARTIFACT_NAME: installers-${{ matrix.platform }}-${{ matrix.arch }}
+          ARTIFACT_URL: ${{ steps.installers.outputs.artifact-url }}
+          IS_TAG_RELEASE: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
+          RELEASES_URL: ${{ github.server_url }}/${{ github.repository }}/releases
+        run: |
+          {
+            printf '### %s installer\n\n' "$BUILD_NAME"
+            printf '[Download %s](%s)\n\n' "$ARTIFACT_NAME" "$ARTIFACT_URL"
+            printf 'Unzip the download to find the installer and SHA-256 checksum. Artifacts are retained for 14 days; sign in to GitHub to download.\n\n'
+            printf 'Certificate signing enabled: %s\n\n' "$SIGN_RELEASE"
+            if [ "$IS_TAG_RELEASE" = "true" ]; then
+              printf 'After all three builds pass, the draft-release job collects their installers on the [Releases page](%s).\n' "$RELEASES_URL"
+            else
+              printf '**Manual build:** your installers are ready at the link above and under **Artifacts** on this run’s Summary page.\n\n'
+              printf 'The draft-release job is intentionally skipped: it runs only when a version tag such as `v0.2.0` is pushed. Re-running this manual build does not create a release.\n'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
   draft-release:
-    name: Collect installers into a draft release
+    name: Draft release (version-tag pushes only)
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     needs: build
     runs-on: ubuntu-24.04

@@ -35,10 +35,16 @@ You do **not** need to create a personal access token or signing secrets for the
 3. Click **Run workflow**, choose **main**, and leave the signing checkbox **off**.
 4. Click the green **Run workflow** button.
 5. Open the new run to watch the three build jobs. Expand a failed step to see its error.
-6. Once a build job succeeds, return to the run's summary and scroll to **Artifacts**.
+6. Once a build job succeeds, click **Summary** in the run's left sidebar. Use the direct download link in that platform's job summary, or scroll to **Artifacts**.
 7. Download the artifact for your computer, unzip it, and open the `.exe` or `.dmg` inside. GitHub artifact downloads require signing in with repository read access.
 
 If **Run workflow** is absent, check that the workflow has reached the default branch and that your GitHub account has permission to run it. Manual runs produce downloadable artifacts; they do not create a GitHub Release. Artifacts are retained for 14 days, subject to repository policy.
+
+### Why is the draft-release job skipped?
+
+For a manual run on `main`, **Draft release (version-tag pushes only)** is intentionally skipped. The installers have already been uploaded by the three build jobs; the draft-release job only copies those downloads into a versioned GitHub draft release after a `v*` tag push. Re-running a manual build keeps the same event and ref, so it does not change this condition.
+
+Select **Summary**, rather than the skipped job, to find the download links and **Artifacts** list. You do not need to create a release or rebuild to download a successful run's installers. To create a versioned draft release, follow section 4 below.
 
 ## 3. Test the installers
 
