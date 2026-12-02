@@ -40,13 +40,13 @@ test("internal Mac signer bypasses certificate lookup, preserves entitlements, a
   };
   vm.runInNewContext(fs.readFileSync(require.resolve("../scripts/sign-mac-adhoc.cjs"), "utf8"), sandbox);
   const sign = sandbox.module.exports;
-  const options = { app: "/tmp/App With Spaces.app", optionsForFile: () => ({ entitlements: "internal.plist", hardenedRuntime: true }) };
+  const options = { app: "/tmp/App With Spaces.app", strictVerify: false, optionsForFile: () => ({ entitlements: "internal.plist", hardenedRuntime: true }) };
   await sign(options);
   assert.equal(captured.app, options.app);
   assert.equal(captured.identity, "-");
   assert.equal(captured.identityValidation, false);
   assert.equal(captured.preAutoEntitlements, false);
-  assert.equal(captured.strictVerify, true);
+  assert.equal(captured.strictVerify, undefined, "use the pinned signer's strict default; true emits invalid --strict=true");
   const perFile = captured.optionsForFile(options.app);
   assert.equal(perFile.entitlements, "internal.plist");
   assert.equal(perFile.hardenedRuntime, true);

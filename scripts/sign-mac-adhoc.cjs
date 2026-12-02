@@ -11,7 +11,9 @@ module.exports = async function signMacAdhoc(options) {
     identity: "-",
     identityValidation: false,
     preAutoEntitlements: false,
-    strictVerify: true,
+    // osx-sign 1.3.1 emits --strict=true for boolean true, which codesign
+    // rejects. Its default (undefined) enables the valid bare --strict flag.
+    strictVerify: undefined,
     optionsForFile: file => ({ ...options.optionsForFile(file), timestamp: "none" }),
   });
 };
